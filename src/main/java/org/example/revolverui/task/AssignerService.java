@@ -50,6 +50,8 @@ public class AssignerService {
     private String activeLineUrl;
     @Value("${app.observer-id}")
     private String observerId;
+    @Value("${app.mode:LINE1}")
+    private String appMode;
 
     private final AppConfigService config;
     private final StatsDao statsDao;
@@ -120,6 +122,11 @@ public class AssignerService {
                 int intervalMs = config.getInt(AppConfigService.CHECK_INTERVAL_MS, 60000);
                 if ("false".equalsIgnoreCase(config.get(AppConfigService.ENABLED).orElse("true"))) {
                     log("INFO", "Обработка отключена (APP_ENABLED=false) — спим и ждём");
+                    Thread.sleep(intervalMs);
+                    continue;
+                }
+                if ("LINE2".equalsIgnoreCase(appMode)) {
+                    processTasksLine2(client);
                     Thread.sleep(intervalMs);
                     continue;
                 }
@@ -353,6 +360,9 @@ public class AssignerService {
             String executorId = emp.getValue().get("executorId");
             try {
                 updateTaskLine2(client, task, executorId);
+                dailyStats.computeIfAbsent(LocalDate.now(), d -> new ConcurrentHashMap<>())
+                        .merge(emp.getKey(), 1, Integer::sum);
+                statsDao.insert(task.getId(), emp.getKey(), executorId, "LINE2");
                 processedLine2Ids.add(task.getId());
                 log("INFO", "Line2: заявка " + task.getId() + " назначена на " + emp.getKey() + " (" + executorId + ")");
             } catch (IOException e) {
