@@ -1,13 +1,11 @@
 package org.example.revolverui.config;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.stereotype.Service;
 
-import java.util.HashMap;
-import java.util.LinkedHashMap;
-import java.util.Map;
-import java.util.Optional;
+import java.util.*;
 
 @Service
 public class AppConfigService {
@@ -27,16 +25,26 @@ public class AppConfigService {
         return (m == null || m.isBlank()) ? "LINE1" : m;
     }
 
-    /** Логин -> {executorId, enabled}. */
-    public Map<String, Map<String, String>> getLine2Employees() {
-        String json = get(LINE2_EMPLOYEES).orElse("{}");
+    public List<L2Employee> getLine2Employees() {
+        String raw = get("LINE2_EMPLOYEES").orElse(null);
+        if (raw == null || raw.isBlank()) return List.of();
         try {
-            return mapper.readValue(json,
-                    new TypeReference<Map<String, Map<String, String>>>() {});
+            return mapper.readValue(raw, new TypeReference<List<L2Employee>>() {});
         } catch (Exception e) {
             logger.error("Не удалось разобрать LINE2_EMPLOYEES", e);
-            return new LinkedHashMap<>();
+            return List.of();
         }
+    }
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public static class L2Employee {
+        public String login;
+        public String name;
+        public String executorId;
+        public boolean enabled;
+        public String getLogin() { return login; }
+        public String getExecutorId() { return executorId; }
+        public boolean isEnabled() { return enabled; }
     }
 
     private final ConfigDao dao;

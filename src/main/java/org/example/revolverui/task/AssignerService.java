@@ -328,9 +328,8 @@ public class AssignerService {
     }
 
     public void processTasksLine2(CloseableHttpClient client) {
-        Map<String, Map<String, String>> employees = config.getLine2Employees();
-        List<Map.Entry<String, Map<String, String>>> enabled = employees.entrySet().stream()
-                .filter(e -> "true".equals(e.getValue().get("enabled")))
+        List<AppConfigService.L2Employee> enabled = config.getLine2Employees().stream()
+                .filter(AppConfigService.L2Employee::isEnabled)
                 .collect(Collectors.toList());
         if (enabled.isEmpty()) {
             log("INFO", "Line2: нет включённых сотрудников, пропуск");
@@ -357,14 +356,14 @@ public class AssignerService {
         int i = 0;
         for (Task task : unprocessed) {
             var emp = enabled.get(i % enabled.size());
-            String executorId = emp.getValue().get("executorId");
+            String executorId = emp.getExecutorId();
             try {
                 updateTaskLine2(client, task, executorId);
                 dailyStats.computeIfAbsent(LocalDate.now(), d -> new ConcurrentHashMap<>())
-                        .merge(emp.getKey(), 1, Integer::sum);
-                statsDao.insert(task.getId(), emp.getKey(), executorId, "LINE2");
+                        .merge(emp.getLogin(), 1, Integer::sum);
+                statsDao.insert(task.getId(), emp.getLogin(), executorId, "LINE2");
                 processedLine2Ids.add(task.getId());
-                log("INFO", "Line2: заявка " + task.getId() + " назначена на " + emp.getKey() + " (" + executorId + ")");
+                log("INFO", "Line2: заявка " + task.getId() + " назначена на " + emp.getLogin() + " (" + executorId + ")");
             } catch (IOException e) {
                 log("ERROR", "Line2: ошибка назначения заявки " + task.getId() + ": " + e.getMessage());
             }
