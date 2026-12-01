@@ -63,6 +63,7 @@ public class AssignerService {
     private final Set<Integer> processedTaskIds = ConcurrentHashMap.newKeySet();
     private final Set<Integer> processedLine2Ids = ConcurrentHashMap.newKeySet();
     private final AtomicInteger currentEmployeeIndex = new AtomicInteger(0);
+    private final AtomicInteger line2EmployeeIndex = new AtomicInteger(0);
     private volatile List<String> currentActiveEmployees = Collections.emptyList();
     private final Map<LocalDate, Map<String, Integer>> dailyStats = new ConcurrentHashMap<>();
     private final Object statsLock = new Object();
@@ -353,9 +354,9 @@ public class AssignerService {
         }
         log("INFO", "Line2: заявок к распределению: " + unprocessed.size());
 
-        int i = 0;
         for (Task task : unprocessed) {
-            var emp = enabled.get(i % enabled.size());
+            int idx = line2EmployeeIndex.getAndIncrement();
+            var emp = enabled.get(idx % enabled.size());
             String executorId = emp.getExecutorId();
             try {
                 updateTaskLine2(client, task, executorId);
@@ -367,7 +368,6 @@ public class AssignerService {
             } catch (IOException e) {
                 log("ERROR", "Line2: ошибка назначения заявки " + task.getId() + ": " + e.getMessage());
             }
-            i++;
         }
     }
 
