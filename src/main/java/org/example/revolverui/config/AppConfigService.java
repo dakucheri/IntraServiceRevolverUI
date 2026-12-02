@@ -141,4 +141,13 @@ public class AppConfigService {
         }
         return result;
     }
+    public Map<String, String> getServiceEmployeeMap() {
+        String raw = get("SERVICE_EMPLOYEE_MAP").orElse("{}");
+        try {
+            return mapper.readValue(raw, new TypeReference<Map<String, String>>() {});
+        } catch (Exception e) {
+            logger.error("Не удалось разобрать SERVICE_EMPLOYEE_MAP", e);
+            return Map.of();
+        }
+    }
 }

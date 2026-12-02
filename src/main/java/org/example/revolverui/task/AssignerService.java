@@ -295,10 +295,24 @@ public class AssignerService {
             return;
         }
 
-        if (activeEmployees.isEmpty()) return;
+        String forcedLogin = config.getServiceEmployeeMap()
+                .get(task.getServiceId() == null ? "" : String.valueOf(task.getServiceId()));
 
-        int index = currentEmployeeIndex.getAndIncrement();
-        String login = activeEmployees.get(index % activeEmployees.size());
+        String login = null;
+        if (forcedLogin != null) {
+            login = forcedLogin;
+            if (!executorMap.containsKey(login)) {
+                log("WARNING", "Принудительный сотрудник " + login + " для сервиса " + task.getServiceId()
+                        + " отсутствует в LOGIN_TO_EXECUTOR_MAP — назначение обычной ротацией");
+                login = null;
+            }
+        }
+
+        if (login == null) {
+            if (activeEmployees.isEmpty()) return;
+            int index = currentEmployeeIndex.getAndIncrement();
+            login = activeEmployees.get(index % activeEmployees.size());
+        }
         String executorId = executorMap.get(login);
         if (executorId == null) {
             log("WARNING", "Для сотрудника " + login + " не найден ExecutorId");
@@ -453,6 +467,7 @@ public class AssignerService {
         public int getId() { return id; }
         public String getExecutorIds() { return executorIds; }
         public String getObserverIds() { return observerIds; }
+        public Integer getServiceId() { return serviceId; }
     }
 
     @JsonIgnoreProperties(ignoreUnknown = true)
