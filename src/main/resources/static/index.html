@@ -90,6 +90,21 @@
             <select id="p-enabled"><option value="true">да</option><option value="false">нет</option></select></label></p>
         <button class="save" onclick="saveParams()">Сохранить</button>
         <div id="status-params"></div>
+        <div style="border:1px solid #ddd; border-radius:6px; padding:12px; margin-bottom:16px;">
+            <h3>Тестовый режим: сервис → один специалист</h3>
+            <p style="color:#666; margin-top:0;">Все новые заявки выбранного сервиса будут
+                назначаться на выбранного сотрудника, минуя общую ротацию.
+                Остальные сервисы — как обычно.</p>
+            <p>
+                <label>Сервис: <select id="tm-service"></select></label>
+                <label style="margin-left:12px;">Сотрудник: <select id="tm-employee"></select></label>
+            </p>
+            <p>
+                <button class="save" id="tm-enable">Включить</button>
+                <button class="save" id="tm-disable">Выключить</button>
+                <b id="tm-status"></b>
+            </p>
+        </div>
     </section>
 
     <!-- Сотрудники -->
@@ -295,7 +310,7 @@
     checkRoleAndHide(); // скрываем вкладку, если нет прав
 
     document.querySelector('button[data-tab="stats"]').click();
-    loadStats(); loadParams(); loadEmployees(); loadServices();
+    loadStats(); loadParams(); loadEmployees(); loadServices(); initTestMode();
     setInterval(loadStats, 30000);
 
     let logSinceId = 0;
@@ -448,6 +463,59 @@
     document.getElementById('h-from').value = new Date(Date.now() - 6 * 86400000).toISOString().slice(0, 10);
     document.getElementById('h-to').value = new Date().toISOString().slice(0, 10);
     loadEmployeeOptions();
+    // ===== Тестовый режим: сервис → один специалист =====
+    async function initTestMode() {
+        const c = await (await fetch('/api/config')).json();
+        const serviceSel = document.getElementById('tm-service');
+        const empSel = document.getElementById('tm-employee');
+
+        // сервисы из SERVICE_MAP
+        const services = parseMap(c.SERVICE_MAP || '{}');
+        Object.entries(services).forEach(([id, name]) =>
+            serviceSel.add(new Option(name + ' (' + id + ')', id)));
+
+        // сотрудники из ключей LOGIN_TO_EXECUTOR_MAP
+        const employees = parseMap(c.LOGIN_TO_EXECUTOR_MAP || '{}');
+        Object.keys(employees).forEach(login => empSel.add(new Option(login, login)));
+
+        refreshTestModeStatus(c);
+    }
+
+    function refreshTestModeStatus(config) {
+        const current = parseMap((config ? config : {}) .SERVICE_EMPLOYEE_MAP
+            || (arguments.length ? '' : '') || '{}');
+        const st = document.getElementById('tm-status');
+        const entries = Object.entries(current);
+        if (entries.length > 0) {
+            st.textContent = 'Включён: ' + entries
+                .map(([sid, login]) => 'сервис ' + sid + ' → ' + login)
+                .join(', ');
+            st.style.color = '#c0392b';
+        } else {
+            st.textContent = 'Выключен (обычная ротация)';
+            st.style.color = '#27ae60';
+        }
+    }
+
+    async function saveTestMode(map, okText) {
+        await fetch('/api/config', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({ SERVICE_EMPLOYEE_MAP: JSON.stringify(map) })
+        });
+        refreshTestModeStatus(map);
+        showStatus('status-params', okText);
+    }
+
+    document.getElementById('tm-enable').onclick = () => {
+        const sid = document.getElementById('tm-service').value;
+        const login = document.getElementById('tm-employee').value;
+        if (!sid || !login) return showStatus('status-params', 'Выберите сервис и сотрудника', false);
+        saveTestMode({[sid]: login}, 'Включено: сервис ' + sid + ' → ' + login);
+    };
+
+    document.getElementById('tm-disable').onclick = () =>
+        saveTestMode({}, 'Тестовый режим выключен');
 </script>
 </body>
 </html>
