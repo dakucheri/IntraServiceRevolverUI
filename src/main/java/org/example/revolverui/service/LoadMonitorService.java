@@ -107,31 +107,41 @@ public class LoadMonitorService {
 
 
     private List<JsonNode> fetchTasks() {
-        String url = baseUrl + "?StatusIds=38,39&PageSize=100";
-        try (CloseableHttpClient client = createClient()) {
-            HttpGet get = new HttpGet(url);
-            get.setHeader("Authorization", auth);
-            try (CloseableHttpResponse resp = client.execute(get)) {
-                int status = resp.getStatusLine().getStatusCode();
-                logger.info("LoadMonitor: HTTP {} от API", status);
-                String body = EntityUtils.toString(resp.getEntity(), StandardCharsets.UTF_8);
-                if (status / 100 != 2) {
-                    logger.error("LoadMonitor: тело ответа: {}", body);
-                    throw new IllegalStateException("API вернул HTTP " + status);
+        List<JsonNode> out = new ArrayList<>();
+        int page = 1;
+        final int pageSize = 100;
+
+        while (page <= 50) { // предохранитель: не крутимся вечно
+            String url = baseUrl + "?StatusIds=38,39&PageSize=" + pageSize + "&Page=" + page;
+            try (CloseableHttpClient client = createClient()) {
+                HttpGet get = new HttpGet(url);
+                get.setHeader("Authorization", auth);
+                try (CloseableHttpResponse resp = client.execute(get)) {
+                    int status = resp.getStatusLine().getStatusCode();
+                    if (status / 100 != 2) {
+                        logger.error("LoadMonitor: HTTP {} на странице {}, тело: {}", status, page,
+                                EntityUtils.toString(resp.getEntity(), StandardCharsets.UTF_8));
+                        break; // ошибка: отдаём то, что успели собрать
+                    }
+                    JsonNode root = mapper.readTree(EntityUtils.toString(resp.getEntity(), StandardCharsets.UTF_8));
+                    JsonNode arr = root.path("Tasks");
+                    int added = 0;
+                    if (arr.isArray()) {
+                        for (JsonNode t : arr) { out.add(t); added++; }
+                    }
+                    logger.info("LoadMonitor: страница {}: получено {}, всего собрано {}", page, added, out.size());
+                    if (added < pageSize) break; // последняя страница — меньше PageSize, стоп
                 }
-                JsonNode root = mapper.readTree(body);
-                JsonNode arr = root.path("Tasks");
-                List<JsonNode> out = new ArrayList<>();
-                if (arr.isArray()) arr.forEach(out::add);
-                logger.info("LoadMonitor: получено заявок: {}", out.size());
-                return out;
+            } catch (Exception e) {
+                logger.error("LoadMonitor: ошибка получения заявок на странице {}: {}: {}",
+                        page, e.getClass().getName(), e.getMessage(), e);
+                break;
             }
-        } catch (Exception e) {
-            logger.error("LoadMonitor: ошибка получения заявок: {}: {}",
-                    e.getClass().getName(), e.getMessage(), e);
-            return List.of();
+            page++;
         }
+        return out;
     }
+
 
     /** Клиент с доверием к любому сертификату — как для внутреннего портала с самоподписанным сертификатом. */
     private CloseableHttpClient createClient() throws Exception {
