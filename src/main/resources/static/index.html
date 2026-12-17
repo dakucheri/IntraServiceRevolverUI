@@ -21,23 +21,24 @@
         button.small { padding: 4px 10px; }
         .hidden { display: none; }
         #status { margin-top: 10px; color: #27ae60; font-weight: bold; }
+        #log-view { max-height: 400px; overflow: auto; background: #222; color: #d4d4d4;
+            padding: 10px; font-size: 12px; white-space: pre-wrap; }
     </style>
 </head>
 <body>
 <nav>
     <div style="position:absolute; top:12px; right:20px; text-align:right;">
         <div style="font-size:18px; font-weight:700; color:#fff;">Револьвер IntraService</div>
-        <div style="font-size:12px; color:#bdc3c7;">v1.0.13</div>
+        <div style="font-size:12px; color:#bdc3c7;">v1.0.14</div>
     </div>
 
     <button data-tab="stats" class="active">Статистика</button>
+    <button data-tab="load-monitor">Нагрузка L2</button>
     <button data-tab="params">Общие параметры</button>
     <button data-tab="employees">Сотрудники</button>
     <button data-tab="services">Сервисы</button>
     <button data-tab="history">История</button>
     <button data-tab="logs">Логи</button>
-
-    <!-- НОВАЯ ВКЛАДКА -->
     <button data-tab="l2-employees" id="btn-l2-employees">Сотрудники Л2</button>
 </nav>
 <main>
@@ -49,6 +50,16 @@
         <table id="today-table"><thead><tr><th>Сотрудник</th><th>Задач</th></tr></thead><tbody></tbody></table>
         <h3>За последние 7 дней</h3>
         <table id="daily-table"><thead><tr><th>Дата</th><th>Сотрудник</th><th>Задач</th></tr></thead><tbody></tbody></table>
+    </section>
+
+    <!-- Нагрузка L2 -->
+    <section id="tab-load-monitor" class="hidden">
+        <h2>Текущая нагрузка L2</h2>
+        <p>
+            <button class="save" onclick="loadLoadMonitor()">Обновить</button>
+            <span id="load-status" style="margin-left:10px;"></span>
+        </p>
+        <div id="load-monitor-container"><p>Нажмите «Обновить», чтобы получить данные.</p></div>
     </section>
 
     <!-- История -->
@@ -157,6 +168,7 @@
         if (b.dataset.tab === 'history') loadHistory(1);
         if (b.dataset.tab === 'logs') pollLogs();
         if (b.dataset.tab === 'l2-employees') loadL2Employees();
+        if (b.dataset.tab === 'load-monitor') loadLoadMonitor();
     });
 
     function showStatus(id, text, ok = true) {
@@ -206,10 +218,9 @@
     }
 
     function esc(s) {
-        return String(s).replace(/&/g,'&amp;').replace(/"/g,'&quot;')
+        return String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/"/g,'&quot;')
             .replace(/</g,'&lt;').replace(/>/g,'&gt;');
     }
-
 
     async function loadEmployees() {
         const c = await (await fetch('/api/config')).json();
@@ -221,7 +232,7 @@
 
     function addRow(login = '', id = '') {
         document.querySelector('#emp-table tbody').insertAdjacentHTML('beforeend',
-            `<tr><td><input value="${login}"></td><td><input value="${id}" style="width:100px"></td>
+            `<tr><td><input value="${esc(login)}"></td><td><input value="${esc(id)}" style="width:100px"></td>
          <td><button class="small" onclick="this.closest('tr').remove()">✕</button></td></tr>`);
     }
 
@@ -256,8 +267,8 @@
                 if (sec) sec.classList.add('hidden');
             }
 
-            if (!isL2 && !isSuper) hide('l2-employees');          // Л1 не видит вкладку Л2
-            if (isL2 && !isSuper) { hide('employees'); hide('services'); } // Л2 не видит карты Л1
+            if (!isL2 && !isSuper) hide('l2-employees');
+            if (isL2 && !isSuper) { hide('employees'); hide('services'); }
         } catch (e) {
             console.error('Auth check failed', e);
         }
@@ -278,9 +289,9 @@
     function addL2Row(login = '', name = '', executorId = '', enabled = true) {
         document.querySelector('#l2-emp-table tbody').insertAdjacentHTML('beforeend',
             `<tr>
-            <td><input value="${login}"></td>
-            <td><input value="${name}" style="width:160px"></td>
-            <td><input value="${executorId}" style="width:100px"></td>
+            <td><input value="${esc(login)}"></td>
+            <td><input value="${esc(name)}" style="width:160px"></td>
+            <td><input value="${esc(executorId)}" style="width:100px"></td>
             <td>
                 <label style="margin:0"><input type="checkbox" ${enabled ? 'checked' : ''}> вкл</label>
             </td>
@@ -311,7 +322,7 @@
         loadL2Employees();
     }
 
-    checkRoleAndHide(); // скрываем вкладку, если нет прав
+    checkRoleAndHide();
 
     document.querySelector('button[data-tab="stats"]').click();
     loadStats(); loadParams(); loadEmployees(); loadServices(); initTestMode();
@@ -340,7 +351,7 @@
 
     function addServiceRow(id = '', name = '', g1, g2) {
         const tbody = document.querySelector('#svc-table tbody');
-        if (g1 === undefined) { // ручное добавление — перечитываем актуальные группы
+        if (g1 === undefined) {
             fetch('/api/config').then(r => r.json()).then(c => {
                 const l1 = (c.GROUP1_SERVICE_IDS || '').split(',').map(s => s.trim()).filter(Boolean);
                 const l2 = (c.GROUP2_SERVICE_IDS || '').split(',').map(s => s.trim()).filter(Boolean);
@@ -446,8 +457,8 @@
         const tb = document.querySelector('#history-table tbody');
         tb.innerHTML = '';
         data.rows.forEach(r => tb.insertAdjacentHTML('beforeend',
-            `<tr><td>${r.assigned_at}</td><td>${r.task_id}</td><td>${r.employee_login}</td>
-     <td>${r.executor_id}</td></tr>`));
+            `<tr><td>${esc(r.assigned_at)}</td><td>${esc(r.task_id)}</td><td>${esc(r.employee_login)}</td>
+     <td>${esc(r.executor_id)}</td></tr>`));
     }
 
     function exportHistory(mode) {
@@ -462,34 +473,31 @@
     async function loadEmployeeOptions() {
         const list = await (await fetch('/api/stats/employees')).json();
         const sel = document.getElementById('h-login');
-        list.forEach(l => sel.insertAdjacentHTML('beforeend', `<option>${l}</option>`));
+        list.forEach(l => sel.insertAdjacentHTML('beforeend', `<option>${esc(l)}</option>`));
     }
     document.getElementById('h-from').value = new Date(Date.now() - 6 * 86400000).toISOString().slice(0, 10);
     document.getElementById('h-to').value = new Date().toISOString().slice(0, 10);
     loadEmployeeOptions();
+
     // ===== Тестовый режим: сервис → один специалист =====
     async function initTestMode() {
         const c = await (await fetch('/api/config')).json();
         const serviceSel = document.getElementById('tm-service');
         const empSel = document.getElementById('tm-employee');
 
-        // сервисы из SERVICE_MAP
         const services = parseMap(c.SERVICE_MAP || '{}');
         Object.entries(services).forEach(([id, name]) =>
             serviceSel.add(new Option(name + ' (' + id + ')', id)));
 
-        // сотрудники из ключей LOGIN_TO_EXECUTOR_MAP
         const employees = parseMap(c.LOGIN_TO_EXECUTOR_MAP || '{}');
         Object.keys(employees).forEach(login => empSel.add(new Option(login, login)));
 
-        refreshTestModeStatus(c);
+        refreshTestModeStatus(parseMap(c.SERVICE_EMPLOYEE_MAP || '{}'));
     }
 
-    function refreshTestModeStatus(config) {
-        const current = parseMap((config ? config : {}) .SERVICE_EMPLOYEE_MAP
-            || (arguments.length ? '' : '') || '{}');
+    function refreshTestModeStatus(current) {
         const st = document.getElementById('tm-status');
-        const entries = Object.entries(current);
+        const entries = Object.entries(current || {});
         if (entries.length > 0) {
             st.textContent = 'Включён: ' + entries
                 .map(([sid, login]) => 'сервис ' + sid + ' → ' + login)
@@ -520,6 +528,53 @@
 
     document.getElementById('tm-disable').onclick = () =>
         saveTestMode({}, 'Тестовый режим выключен');
+
+    // ===== Нагрузка L2 =====
+    async function loadLoadMonitor() {
+        const st = document.getElementById('load-status');
+        st.textContent = 'Загрузка…';
+        st.style.color = '#666';
+        try {
+            const resp = await fetch('/api/load-monitor/current');
+            if (!resp.ok) throw new Error('HTTP ' + resp.status);
+            const data = await resp.json();
+            renderLoadMonitor(data);
+            st.textContent = 'Обновлено: ' + new Date().toLocaleTimeString();
+            st.style.color = '#27ae60';
+        } catch (e) {
+            st.textContent = 'Ошибка загрузки: ' + e.message;
+            st.style.color = '#c0392b';
+        }
+    }
+
+    function renderLoadMonitor(data) {
+        const c = document.getElementById('load-monitor-container');
+        if (!data || !data.length) { c.innerHTML = '<p>Нет данных.</p>'; return; }
+
+        c.innerHTML = data.map(emp => {
+            let rows;
+            if (emp.tasks && emp.tasks.length) {
+                rows = '<table><thead><tr><th>Заявка</th><th>Статус</th><th>Приоритет</th><th>Сервис</th><th>КП XX</th><th>КП XY</th><th>Изменена</th><th>Создана</th></tr></thead><tbody>' +
+                    emp.tasks.map(t => `<tr>
+                        <td><a href="${esc(t.link)}" target="_blank">${esc(t.link.split('/').pop())}</a></td>
+                        <td>${esc(t.status)}</td>
+                        <td>${esc(t.priority)}</td>
+                        <td>${esc(t.service)}</td>
+                        <td>${esc(t.customFieldXx)}</td>
+                        <td>${esc(t.customFieldXy)}</td>
+                        <td>${esc(t.updatedAt)}</td>
+                        <td>${esc(t.createdAt)}</td>
+                    </tr>`).join('') + '</tbody></table>';
+            } else {
+                rows = '<p style="color:#666;">Заявок нет</p>';
+            }
+            return `<div style="border:1px solid #ddd; border-radius:6px; padding:10px; margin-bottom:14px;">
+                <b>${esc(emp.employeeName)}</b> — заявок в данный момент:
+                <b style="color:#007bff;">${emp.activeCount}</b>
+                ${rows}
+            </div>`;
+        }).join('');
+    }
 </script>
 </body>
 </html>
