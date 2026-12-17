@@ -29,22 +29,36 @@ public class LoadMonitorService {
     private static final Logger logger = LoggerFactory.getLogger(LoadMonitorService.class);
     private static final String TASK_LINK_PREFIX = "https://support2.ffoms.gov.ru/Task/View/";
 
-    /** Субъект (выпадающий список): id 1029 или 1027 — зависит от типа заявки. */
-    private static final Pattern FIELD_SUBJECT_A = Pattern.compile("<field id=\"1029\">([^<]*)</field>");
-    private static final Pattern FIELD_SUBJECT_B = Pattern.compile("<field id=\"1027\">([^<]*)</field>");
+    /** Статусы заявок. */
+    private static final Map<String, String> STATUS_MAP = Map.of(
+            "38", "В работе Л2",
+            "39", "В работе Л3"
+    );
 
-    /** Задача в Jira: id 1025 или 1023 — аналогично, зависит от типа заявки. */
-    private static final Pattern FIELD_JIRA_A = Pattern.compile("<field id=\"1025\">([^<]*)</field>");
-    private static final Pattern FIELD_JIRA_B = Pattern.compile("<field id=\"1023\">([^<]*)</field>");
+    /** Приоритеты. */
+    private static final Map<String, String> PRIORITY_MAP = Map.of(
+            "9", "Средний",
+            "10", "Высокий",
+            "11", "Низкий",
+            "13", "Критичный"
+    );
 
-    /**
-     * Словарь ID -> название региона (выпадающий список).
-     * Пока заполнен только проверенными значениями; дополняется из формы заявки в веб-интерфейсе.
-     */
-    private static final Map<String, String> REGION_DICT = Map.ofEntries(
-            Map.entry("221", "Республика Мордовия"),
-            Map.entry("251", "Кемеровская область — Кузбасс"),
-            Map.entry("79", "Кемеровская область — Кузбасс")
+    /** Словарь субъектов для заявок с полем 1029. */
+    private static final Map<String, String> SUBJECT_DICT_1029 = Map.ofEntries(
+            Map.entry("79", "42 - Кемеровская область")
+    );
+
+    /** Словарь субъектов для заявок с полем 1027. */
+    private static final Map<String, String> SUBJECT_DICT_1027 = Map.ofEntries(
+            Map.entry("221", "12 - Республика Мордовия"),
+            Map.entry("251", "42 - Кемеровская область"),
+            Map.entry("49", "49 - Магаданская область")
+    );
+
+    /** Поле -> словарь субъектов (у разных типов заявок своё поле и свой словарь). */
+    private static final Map<String, Map<String, String>> SUBJECT_DICTS = Map.of(
+            "1029", SUBJECT_DICT_1029,
+            "1027", SUBJECT_DICT_1027
     );
 
     private final AppConfigService config;
@@ -101,8 +115,13 @@ public class LoadMonitorService {
         EmployeeLoadResponse.TaskDetail d = new EmployeeLoadResponse.TaskDetail();
         String id = t.path("Id").asText();
         d.setLink(TASK_LINK_PREFIX + id);
-        d.setStatus(t.path("StatusId").asText());
-        d.setPriority(t.path("PriorityId").asText());
+
+        String status = t.path("StatusId").asText("");
+        d.setStatus(STATUS_MAP.getOrDefault(status, status));
+
+        String priority = t.path("PriorityId").asText("");
+        d.setPriority(PRIORITY_MAP.getOrDefault(priority, priority));
+
         String svcId = t.path("ServiceId").asText();
         d.setService(serviceMap.getOrDefault(svcId, svcId));
         d.setCreatedAt(t.path("Created").asText(""));
@@ -110,23 +129,44 @@ public class LoadMonitorService {
 
         String data = t.path("Data").asText("");
 
-        // Субъект: 1029 или 1027, берём первое заполненное; ID переводим в название региона
-        String subject = extractField(data, FIELD_SUBJECT_A);
-        if (subject.isEmpty()) subject = extractField(data, FIELD_SUBJECT_B);
-        d.setCustomFieldXy(REGION_DICT.getOrDefault(subject, subject));
+        // Субъект: поле 1029 или 1027 — берём то, которое встречается в Data последним
+        // (после смены типа заявки старое значение остаётся, актуально последнее правленное)
+        String[] subj = extractLastField(data, "1029", "1027");
+        Map<String, String> dict = SUBJECT_DICTS.get(subj[1]);
+        if (dict != null && !subj[0].isEmpty() && !dict.containsKey(subj[0])) {
+            logger.info("LoadMonitor: заявка {}: субъект ID {} (поле {}) нет в словаре", id, subj[0], subj[1]);
+        }
+        d.setCustomFieldXy(dict != null ? dict.getOrDefault(subj[0], subj[0]) : subj[0]);
 
-        // Задача в Jira: 1025 или 1023, берём первое заполненное
-        String jira = extractField(data, FIELD_JIRA_A);
-        if (jira.isEmpty()) jira = extractField(data, FIELD_JIRA_B);
-        d.setCustomFieldXx(jira);
+        // Задача в Jira: поле 1025 или 1023 — аналогично, последнее правленное
+        String[] jira = extractLastField(data, "1025", "1023");
+        d.setCustomFieldXx(jira[0]);
 
         return d;
     }
 
-    private static String extractField(String data, Pattern p) {
-        if (data == null || data.isEmpty()) return "";
-        Matcher m = p.matcher(data);
-        return m.find() ? m.group(1).trim() : "";
+    /**
+     * Ищет среди перечисленных полей последнее непустое значение.
+     * Возвращает массив: [0] — значение, [1] — id поля, из которого оно взято.
+     * Если ни одно поле не заполнено — возвращает ["", ""].
+     */
+    private static String[] extractLastField(String data, String... fieldIds) {
+        String bestValue = "";
+        String bestId = "";
+        int bestPos = -1;
+        if (data == null || data.isEmpty()) return new String[]{"", ""};
+        for (String fid : fieldIds) {
+            Matcher m = Pattern.compile("<field id=\"" + fid + "\">([^<]*)</field>").matcher(data);
+            while (m.find()) {
+                String val = m.group(1).trim();
+                if (!val.isEmpty() && m.start() >= bestPos) {
+                    bestPos = m.start();
+                    bestValue = val;
+                    bestId = fid;
+                }
+            }
+        }
+        return new String[]{bestValue, bestId};
     }
 
     private List<JsonNode> fetchTasks() {
