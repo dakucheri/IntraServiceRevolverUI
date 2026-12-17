@@ -32,6 +32,17 @@ public class LoadMonitorService {
     private final String auth;
     private final ObjectMapper mapper = new ObjectMapper();
 
+    private static final java.util.regex.Pattern FIELD_1025 =
+            java.util.regex.Pattern.compile("<field id=\"1025\">(.*?)</field>");
+    private static final java.util.regex.Pattern FIELD_1029 =
+            java.util.regex.Pattern.compile("<field id=\"1029\">(.*?)</field>");
+
+    private static String extractField(String data, java.util.regex.Pattern p) {
+        if (data == null || data.isEmpty()) return "";
+        var m = p.matcher(data);
+        return m.find() ? m.group(1).trim() : "";
+    }
+
     public LoadMonitorService(AppConfigService config,
                               @Value("${app.base-url}") String baseUrl,
                               @Value("${app.auth}") String auth) {
@@ -51,11 +62,10 @@ public class LoadMonitorService {
 
         Map<String, List<JsonNode>> byExec = new LinkedHashMap<>();
         for (JsonNode t : tasks) {
-            JsonNode execs = t.path("ExecutorIds");
-            if (!execs.isArray()) continue;
-            for (JsonNode e : execs) {
-                String id = e.asText();
-                if (execToName.containsKey(id)) {
+            String execs = t.path("ExecutorIds").asText("");
+            for (String id : execs.split(",")) {
+                id = id.trim();
+                if (!id.isEmpty() && execToName.containsKey(id)) {
                     byExec.computeIfAbsent(id, k -> new ArrayList<>()).add(t);
                 }
             }
@@ -78,6 +88,7 @@ public class LoadMonitorService {
         return result;
     }
 
+
     private EmployeeLoadResponse.TaskDetail toDetail(JsonNode t, Map<String, String> serviceMap) {
         EmployeeLoadResponse.TaskDetail d = new EmployeeLoadResponse.TaskDetail();
         String id = t.path("Id").asText();
@@ -88,13 +99,15 @@ public class LoadMonitorService {
         d.setService(serviceMap.getOrDefault(svcId, svcId));
         d.setCreatedAt(t.path("Created").asText(""));
         d.setUpdatedAt(t.path("Changed").asText(""));
-        d.setCustomFieldXx(t.path("Field1025").asText(""));
-        d.setCustomFieldXy(t.path("Field1029").asText(""));
+        String data = t.path("Data").asText("");
+        d.setCustomFieldXx(extractField(data, FIELD_1025));
+        d.setCustomFieldXy(extractField(data, FIELD_1029));
         return d;
     }
 
+
     private List<JsonNode> fetchTasks() {
-        String url = baseUrl + "?StatusIds=38,39&fields=Id,StatusId,ServiceId,PriorityId,Created,Changed,Type,ExecutorIds,Field1025,Field1029&PageSize=100";
+        String url = baseUrl + "?StatusIds=38,39&PageSize=100";
         try (CloseableHttpClient client = createClient()) {
             HttpGet get = new HttpGet(url);
             get.setHeader("Authorization", auth);
@@ -107,7 +120,7 @@ public class LoadMonitorService {
                     throw new IllegalStateException("API вернул HTTP " + status);
                 }
                 JsonNode root = mapper.readTree(body);
-                JsonNode arr = root.isArray() ? root : root.path("Items");
+                JsonNode arr = root.path("Tasks");
                 List<JsonNode> out = new ArrayList<>();
                 if (arr.isArray()) arr.forEach(out::add);
                 logger.info("LoadMonitor: получено заявок: {}", out.size());
