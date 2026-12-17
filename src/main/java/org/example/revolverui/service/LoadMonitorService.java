@@ -91,6 +91,9 @@ public class LoadMonitorService {
         return TASK_LINK_PREFIX + taskId;
     }
 
+    private final org.slf4j.Logger logger =
+            org.slf4j.LoggerFactory.getLogger(LoadMonitorService.class);
+
     private List<JsonNode> fetchTasks() {
         try {
             String url = baseUrl + "?StatusIds=38,39&fields=Id,StatusId,ServiceId,PriorityId,Created,Changed,Type,ExecutorIds,Field1025,Field1029&PageSize=100";
@@ -100,16 +103,24 @@ public class LoadMonitorService {
                     .header("Authorization", auth)
                     .GET().build();
             HttpResponse<String> resp = http.send(req, HttpResponse.BodyHandlers.ofString());
+            logger.info("LoadMonitor: HTTP {} от API", resp.statusCode());
             if (resp.statusCode() / 100 != 2) {
+                logger.error("LoadMonitor: тело ответа: {}", resp.body());
                 throw new IllegalStateException("API вернул HTTP " + resp.statusCode());
             }
             JsonNode root = mapper.readTree(resp.body());
             JsonNode arr = root.isArray() ? root : root.path("Items");
             List<JsonNode> out = new ArrayList<>();
             if (arr.isArray()) arr.forEach(out::add);
+            logger.info("LoadMonitor: получено заявок: {} (корень — {}, первая запись: {})",
+                    out.size(),
+                    root.isArray() ? "массив" : root.fieldNames().hasNext() ? root.fieldNames().next() : "пустой объект",
+                    out.isEmpty() ? "-" : out.get(0).toString().substring(0, Math.min(300, out.get(0).toString().length())));
             return out;
         } catch (Exception e) {
+            logger.error("LoadMonitor: ошибка получения заявок", e);
             return List.of();
         }
     }
+
 }
