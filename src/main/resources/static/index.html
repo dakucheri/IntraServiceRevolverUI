@@ -554,14 +554,16 @@
         c.innerHTML = data.map(emp => {
             let rows;
             if (emp.tasks && emp.tasks.length) {
-                rows = '<table><thead><tr><th>Заявка</th><th>Статус</th><th>Приоритет</th><th>Сервис</th><th>Задача в Jira</th><th>Субъект</th><th>Изменена</th><th>Создана</th></tr></thead><tbody>' +
+                rows = '<table><thead><tr><th>Заявка</th><th>Тип</th><th>Статус</th><th>Приоритет</th><th>Сервис</th><th>Задача в Jira</th><th>Субъект</th><th>Срок</th><th>Изменена</th><th>Создана</th></tr></thead><tbody>' +
                     emp.tasks.map(t => `<tr>
                         <td><a href="${esc(t.link)}" target="_blank">${esc(t.link.split('/').pop())}</a></td>
+                        <td>${esc(t.type)}</td>
                         <td>${esc(t.status)}</td>
                         <td>${esc(t.priority)}</td>
                         <td>${esc(t.service)}</td>
-                        <td>${esc(t.customFieldXx)}</td>
+                        <td style="white-space:pre-line;">${esc(t.customFieldXx)}</td>
                         <td>${esc(t.customFieldXy)}</td>
+                        <td>${esc(t.deadline)}</td>
                         <td>${esc(t.updatedAt)}</td>
                         <td>${esc(t.createdAt)}</td>
                     </tr>`).join('') + '</tbody></table>';
@@ -575,6 +577,7 @@
             </div>`;
         }).join('');
     }
+
 </script>
 </body>
 </html>

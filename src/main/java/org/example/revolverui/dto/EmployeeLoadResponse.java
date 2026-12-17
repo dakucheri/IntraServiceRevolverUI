@@ -40,5 +40,14 @@ public class EmployeeLoadResponse {
         public void setUpdatedAt(String v) { this.updatedAt = v; }
         public String getCreatedAt() { return createdAt; }
         public void setCreatedAt(String v) { this.createdAt = v; }
+        private String type;
+        private String deadline;
+
+        public String getType() { return type; }
+        public void setType(String type) { this.type = type; }
+
+        public String getDeadline() { return deadline; }
+        public void setDeadline(String deadline) { this.deadline = deadline; }
+
     }
 }
