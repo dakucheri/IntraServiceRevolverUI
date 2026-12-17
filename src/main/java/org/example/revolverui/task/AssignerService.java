@@ -200,7 +200,9 @@ public class AssignerService {
         List<Task> firstBatch = fetchTasks(client, get1);
         if (firstBatch.isEmpty()) return Collections.emptyList();
 
-        Thread.sleep(5000);
+        int delayMs = config.getGroup2StabilityDelayMs();
+        log("INFO", "Group2: задержка между проверками стабильности: " + delayMs + " мс");
+        Thread.sleep(delayMs);
 
         HttpGet get2 = new HttpGet(requestUrl);
         get2.setHeader("Authorization", auth);

@@ -19,6 +19,22 @@ public class AppConfigService {
     public static final String DEFAULT_GROUP2_SERVICES = "47,19,65";
     public static final String MODE = "APP_MODE";
     public static final String LINE2_EMPLOYEES = "LINE2_EMPLOYEES";
+    public static final String GROUP2_STABILITY_DELAY_MS = "GROUP2_STABILITY_DELAY_MS";
+    public static final String DEFAULT_GROUP2_DELAY_MS = "5000";
+
+    public int getGroup2StabilityDelayMs() {
+        // Используем существующий метод get(), который возвращает Optional<String>
+        String raw = get(GROUP2_STABILITY_DELAY_MS).orElse(DEFAULT_GROUP2_DELAY_MS);
+
+        try {
+            int value = Integer.parseInt(raw.trim());
+            return Math.max(0, value); // Защита от отрицательных значений
+        } catch (NumberFormatException e) {
+            logger.warn("Некорректное значение для {}: {}. Используется дефолт: {}",
+                    GROUP2_STABILITY_DELAY_MS, raw, DEFAULT_GROUP2_DELAY_MS, e);
+            return Integer.parseInt(DEFAULT_GROUP2_DELAY_MS);
+        }
+    }
 
     public String getMode() {
         String m = System.getenv(MODE);
