@@ -554,7 +554,7 @@
         c.innerHTML = data.map(emp => {
             let rows;
             if (emp.tasks && emp.tasks.length) {
-                rows = '<table><thead><tr><th>Заявка</th><th>Статус</th><th>Приоритет</th><th>Сервис</th><th>КП XX</th><th>КП XY</th><th>Изменена</th><th>Создана</th></tr></thead><tbody>' +
+                rows = '<table><thead><tr><th>Заявка</th><th>Статус</th><th>Приоритет</th><th>Сервис</th><th>Задача в Jira</th><th>Субъект</th><th>Изменена</th><th>Создана</th></tr></thead><tbody>' +
                     emp.tasks.map(t => `<tr>
                         <td><a href="${esc(t.link)}" target="_blank">${esc(t.link.split('/').pop())}</a></td>
                         <td>${esc(t.status)}</td>
